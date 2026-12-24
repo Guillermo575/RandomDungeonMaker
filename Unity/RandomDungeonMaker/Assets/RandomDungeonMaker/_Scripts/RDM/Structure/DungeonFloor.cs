@@ -1,5 +1,5 @@
 using UnityEngine;
-namespace RDM
+namespace RDM.Structure
 {
     #region Descripcion
     /**

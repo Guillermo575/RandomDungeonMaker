@@ -4,8 +4,7 @@ using TMPro;
 using System.Linq;
 using UnityEngine;
 using Unity.AI.Navigation;
-using RDM.EditorWindow;
-namespace RDM
+namespace RDM.Structure
 {
     #region Descripcion
     /**
