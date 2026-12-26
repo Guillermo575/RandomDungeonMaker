@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEditor;
+
 namespace GridMovement.Editor
 {
     /// <summary>
@@ -7,160 +8,79 @@ namespace GridMovement.Editor
     /// </summary>
     public static class MovementSetupWizard
     {
-        [MenuItem("GameObject/RDM/Create Grid Player", false, 0)]
+        [MenuItem("Tools/GridMovement/Create Grid Player", false, 0)]
         public static void CreateGridPlayer()
         {
-            // Buscar el Input Actions asset
-            string[] guids = AssetDatabase.FindAssets("DungeonInputActions t:InputActionAsset");
-            Object inputActionsAsset = null;
-
-            if (guids.Length > 0)
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guids[0]);
-                inputActionsAsset = AssetDatabase.LoadAssetAtPath<Object>(path);
-            }
-
-            // Crear el objeto Player
             GameObject player = new GameObject("Player");
             player.transform.position = Vector3.zero;
 
-            // Agregar Collider
             CapsuleCollider collider = player.AddComponent<CapsuleCollider>();
             collider.center = new Vector3(0, 1, 0);
             collider.radius = 0.4f;
             collider.height = 2f;
 
-            // Agregar GridMovementController
             GridMovementController controller = player.AddComponent<GridMovementController>();
 
-            // Configurar valores por defecto con reflection
             SerializedObject so = new SerializedObject(controller);
-            so.FindProperty("gridSize").floatValue = 2f;
-            so.FindProperty("moveSpeed").floatValue = 5f;
-            so.FindProperty("rotationSpeed").floatValue = 10f;
-            so.FindProperty("raycastDistance").floatValue = 1.5f;
+            so.FindProperty("moveSpeed").floatValue = 15f;
+            so.FindProperty("rotationSpeed").floatValue = 20f;
             so.FindProperty("shakeIntensity").floatValue = 0.1f;
             so.FindProperty("shakeDuration").floatValue = 0.2f;
 
-            if (inputActionsAsset != null)
+            string[] inputAssetGuids = AssetDatabase.FindAssets("GridMovementInputActions t:InputActionAsset", new[] { "Assets/RandomDungeonMaker/_Scripts/GridMovement/_Input" });
+            if (inputAssetGuids.Length > 0)
             {
-                so.FindProperty("inputActions").objectReferenceValue = inputActionsAsset;
-            }
+                string path = AssetDatabase.GUIDToAssetPath(inputAssetGuids[0]);
+                Object inputActionsAsset = AssetDatabase.LoadAssetAtPath<Object>(path);
+                SerializedProperty useInputSystemProp = so.FindProperty("useInputSystem");
+                if (useInputSystemProp != null)
+                {
+                    useInputSystemProp.boolValue = true;
+                }
 
-            // Configurar Wall Layer
-            int wallLayer = LayerMask.NameToLayer("Wall");
-            if (wallLayer != -1)
-            {
-                so.FindProperty("wallLayer").intValue = 1 << wallLayer;
+                SerializedProperty inputActionsProp = so.FindProperty("inputActions");
+                if (inputActionsProp != null)
+                {
+                    inputActionsProp.objectReferenceValue = inputActionsAsset;
+                }
+
+                SerializedProperty crabWalkActionNameProp = so.FindProperty("crabWalkActionName");
+                if (crabWalkActionNameProp != null)
+                {
+                    crabWalkActionNameProp.stringValue = "CrabWalk";
+                }
             }
 
             so.ApplyModifiedProperties();
 
-            // Crear CameraHolder
             GameObject cameraHolder = new GameObject("FirstPersonCamera");
             cameraHolder.transform.SetParent(player.transform);
             cameraHolder.transform.localPosition = new Vector3(0, 1.6f, 0);
 
-            // Agregar Camera
             Camera cam = cameraHolder.AddComponent<Camera>();
-
-            // Agregar CameraShake
             CameraShake shake = cameraHolder.AddComponent<CameraShake>();
-
-            // Agregar FirstPersonCamera
             FirstPersonCamera fpCam = cameraHolder.AddComponent<FirstPersonCamera>();
             SerializedObject fpso = new SerializedObject(fpCam);
             fpso.FindProperty("firstPersonCamera").objectReferenceValue = cam;
             fpso.FindProperty("playerLayer").stringValue = "Player";
             fpso.ApplyModifiedProperties();
 
-            // Asignar CameraShake al controller
             so = new SerializedObject(controller);
             so.FindProperty("cameraShake").objectReferenceValue = shake;
             so.ApplyModifiedProperties();
 
-            // Seleccionar el objeto creado
             Selection.activeGameObject = player;
-
-            // Enfocar en Scene View
             SceneView.FrameLastActiveSceneView();
-
-            Debug.Log("? Grid Player creado exitosamente. Verifica la configuración en el Inspector.");
-
-            if (inputActionsAsset == null)
-            {
-                Debug.LogWarning("? No se encontró el archivo DungeonInputActions. Asígnalo manualmente en GridMovementController.");
-            }
-
-            if (wallLayer == -1)
-            {
-                Debug.LogWarning("? El Layer 'Wall' no existe. Créalo en Edit > Project Settings > Tags and Layers");
-            }
+            Debug.Log("GridMovement: Player creado.");
         }
 
-        [MenuItem("GameObject/RDM/Create Grid Wall", false, 1)]
-        public static void CreateGridWall()
-        {
-            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            wall.name = "Wall";
-            wall.transform.localScale = new Vector3(2f, 3f, 0.2f);
-
-            // Posicionar en la cuadrícula
-            if (Selection.activeTransform != null)
-            {
-                wall.transform.position = SnapToGrid(Selection.activeTransform.position + Vector3.forward * 2f, 2f);
-            }
-            else
-            {
-                wall.transform.position = Vector3.zero;
-            }
-
-            // Configurar Layer
-            int wallLayer = LayerMask.NameToLayer("Wall");
-            if (wallLayer != -1)
-            {
-                wall.layer = wallLayer;
-            }
-            else
-            {
-                Debug.LogWarning("? El Layer 'Wall' no existe. Créalo en Edit > Project Settings > Tags and Layers");
-            }
-
-            // Agregar SnapToGrid helper
-            SnapToGrid snapScript = wall.AddComponent<SnapToGrid>();
-            SerializedObject so = new SerializedObject(snapScript);
-            so.FindProperty("gridSize").floatValue = 2f;
-            so.FindProperty("snapOnStart").boolValue = true;
-            so.ApplyModifiedProperties();
-
-            Selection.activeGameObject = wall;
-            SceneView.FrameLastActiveSceneView();
-
-            Debug.Log("? Wall creada. Usa el componente SnapToGrid para alinearla al grid.");
-        }
-
-        [MenuItem("GameObject/RDM/Create Grid Floor", false, 2)]
-        public static void CreateGridFloor()
-        {
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.name = "Floor";
-            floor.transform.localScale = Vector3.one;
-            floor.transform.position = Vector3.zero;
-
-            Selection.activeGameObject = floor;
-            SceneView.FrameLastActiveSceneView();
-
-            Debug.Log("? Floor creado.");
-        }
-
-        [MenuItem("GameObject/RDM/Create Grid Manager", false, 3)]
+        [MenuItem("Tools/GridMovement/Create Grid Manager", false, 1)]
         public static void CreateGridManager()
         {
-            // Verificar si ya existe
             GridManager existing = Object.FindObjectOfType<GridManager>();
             if (existing != null)
             {
-                Debug.LogWarning("? Ya existe un GridManager en la escena.");
+                Debug.LogWarning("GridMovement: ya existe un GridManager en la escena.");
                 Selection.activeGameObject = existing.gameObject;
                 return;
             }
@@ -170,23 +90,41 @@ namespace GridMovement.Editor
 
             SerializedObject so = new SerializedObject(gridManager);
             so.FindProperty("gridSize").floatValue = 2f;
-            so.FindProperty("gridDimensions").vector2IntValue = new Vector2Int(20, 20);
+            so.FindProperty("rebuildOnStart").boolValue = true;
+            so.FindProperty("realtimeAutoRebuild").boolValue = true;
             so.FindProperty("showGrid").boolValue = true;
             so.ApplyModifiedProperties();
 
             Selection.activeGameObject = manager;
 
-            Debug.Log("? GridManager creado.");
+            Debug.Log("GridMovement: GridManager creado.");
         }
 
-        private static Vector3 SnapToGrid(Vector3 position, float gridSize)
+        [MenuItem("Tools/GridMovement/Use Selected Object As Dungeon Root", false, 2)]
+        public static void UseSelectedAsDungeonRoot()
         {
-            float x = Mathf.Round(position.x / gridSize) * gridSize;
-            float z = Mathf.Round(position.z / gridSize) * gridSize;
-            return new Vector3(x, position.y, z);
+            GridManager manager = Object.FindObjectOfType<GridManager>();
+            if (manager == null)
+            {
+                Debug.LogWarning("GridMovement: no existe GridManager en la escena.");
+                return;
+            }
+
+            if (Selection.activeTransform == null)
+            {
+                Debug.LogWarning("GridMovement: selecciona un objeto raíz del dungeon.");
+                return;
+            }
+
+            SerializedObject so = new SerializedObject(manager);
+            so.FindProperty("dungeonRoot").objectReferenceValue = Selection.activeTransform;
+            so.ApplyModifiedProperties();
+
+            manager.SetDungeonRoot(Selection.activeTransform, true);
+            Debug.Log("GridMovement: dungeon root asignado y grilla reconstruida.");
         }
 
-        [MenuItem("RDM/Movement System/Setup Scene Layers")]
+        [MenuItem("Tools/GridMovement/Setup Scene Layers", false, 50)]
         public static void SetupLayers()
         {
             SerializedObject tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
@@ -214,7 +152,7 @@ namespace GridMovement.Editor
                     if (string.IsNullOrEmpty(layerProp.stringValue))
                     {
                         layerProp.stringValue = "Player";
-                        Debug.Log("? Layer 'Player' creada en Layer " + i);
+                        Debug.Log("GridMovement: Layer 'Player' creada en Layer " + i);
                         break;
                     }
                 }
@@ -228,7 +166,7 @@ namespace GridMovement.Editor
                     if (string.IsNullOrEmpty(layerProp.stringValue))
                     {
                         layerProp.stringValue = "Wall";
-                        Debug.Log("? Layer 'Wall' creada en Layer " + i);
+                        Debug.Log("GridMovement: Layer 'Wall' creada en Layer " + i);
                         break;
                     }
                 }
@@ -238,14 +176,14 @@ namespace GridMovement.Editor
 
             if (hasPlayer && hasWall)
             {
-                Debug.Log("? Las capas Player y Wall ya existen.");
+                Debug.Log("GridMovement: las capas Player y Wall ya existen.");
             }
         }
 
-        [MenuItem("RDM/Movement System/Documentation")]
+        [MenuItem("Tools/GridMovement/Documentation", false, 51)]
         public static void OpenDocumentation()
         {
-            string[] guids = AssetDatabase.FindAssets("README t:TextAsset", new[] { "Assets/Movimiento" });
+            string[] guids = AssetDatabase.FindAssets("README t:TextAsset", new[] { "Assets/RandomDungeonMaker/_Scripts/GridMovement" });
 
             if (guids.Length > 0)
             {

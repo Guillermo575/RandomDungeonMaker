@@ -1,5 +1,8 @@
 using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
+#endif
+
 namespace GridMovement
 {
     /// <summary>
@@ -8,99 +11,122 @@ namespace GridMovement
     public class GridMovementController : MonoBehaviour
     {
         [Header("Grid Settings")]
-        [SerializeField] private float gridSize = 2f;
         [SerializeField] private float moveSpeed = 5f;
         [SerializeField] private float rotationSpeed = 10f;
+        [SerializeField] private bool rotateToMoveDirection = true;
+
+        [Header("References")]
+        [SerializeField] private GridManager gridManager;
 
         [Header("Input Settings")]
-        [SerializeField] private float actionDelay = 0.25f;
+        [SerializeField] private bool useInputSystem = true;
+        [SerializeField] private float actionDelay = 0.1f;
 
-        [Header("Wall Detection")]
-        [SerializeField] private float raycastDistance = 1.5f;
-        [SerializeField] private LayerMask wallLayer;
+#if ENABLE_INPUT_SYSTEM
+        [SerializeField] private InputActionAsset inputActions;
+        [SerializeField] private string actionMapName = "Player";
+        [SerializeField] private string moveActionName = "Move";
+        [SerializeField] private string crabWalkActionName = "CrabWalk";
+
+        private InputAction moveAction;
+        private InputAction crabWalkAction;
+#endif
 
         [Header("Camera Shake")]
         [SerializeField] private CameraShake cameraShake;
         [SerializeField] private float shakeIntensity = 0.1f;
         [SerializeField] private float shakeDuration = 0.2f;
 
-        [Header("Input")]
-        [SerializeField] private InputActionAsset inputActions;
-
-        private InputAction moveAction;
-        private InputAction crabWalkAction;
-
         private Vector3 targetPosition;
         private Quaternion targetRotation;
         private bool isMoving = false;
         private bool isRotating = false;
-        private bool isCrabWalking = false;
+        private bool isCrabWalking;
+        private bool hasHeldInput;
+        private Vector2Int heldInput;
 
-        private Vector2 currentInput;
-        private Vector3 currentGridPosition;
-        private float lastActionTime = 0f;
+        private Vector2Int currentGridCell;
+        private float nextActionTime = 0f;
+
+#if ENABLE_INPUT_SYSTEM
+        private Vector2 cachedMoveInput;
+#endif
 
         private void Awake()
         {
-            if (inputActions == null)
+            if (gridManager == null)
             {
-                Debug.LogError("InputActionAsset no está asignado en GridMovementController");
-                return;
+                gridManager = FindObjectOfType<GridManager>();
             }
 
-            var actionMap = inputActions.FindActionMap("Player");
-            if (actionMap == null)
+            if (gridManager == null)
             {
-                Debug.LogError("No se encontró el ActionMap 'Player' en el InputActionAsset");
-                return;
+                Debug.LogWarning("GridMovementController: no se encontró GridManager en la escena.");
             }
 
-            moveAction = actionMap.FindAction("Move");
-            crabWalkAction = actionMap.FindAction("CrabWalk");
-
-            if (moveAction == null)
-            {
-                Debug.LogError("No se encontró la acción 'Move' en el ActionMap 'Player'");
-            }
-
-            if (crabWalkAction == null)
-            {
-                Debug.LogError("No se encontró la acción 'CrabWalk' en el ActionMap 'Player'");
-            }
+#if ENABLE_INPUT_SYSTEM
+            InitializeInputSystem();
+#endif
         }
 
+#if ENABLE_INPUT_SYSTEM
         private void OnEnable()
         {
-            if (moveAction != null)
-            {
-                moveAction.Enable();
-            }
-
-            if (crabWalkAction != null)
-            {
-                crabWalkAction.Enable();
-            }
+            moveAction?.Enable();
+            crabWalkAction?.Enable();
         }
 
         private void OnDisable()
         {
             if (moveAction != null)
             {
-                moveAction.Disable();
+                moveAction.started -= OnMoveInputChanged;
+                moveAction.performed -= OnMoveInputChanged;
+                moveAction.canceled -= OnMoveInputChanged;
             }
 
-            if (crabWalkAction != null)
-            {
-                crabWalkAction.Disable();
-            }
+            moveAction?.Disable();
+            crabWalkAction?.Disable();
         }
+
+        private void InitializeInputSystem()
+        {
+            if (!useInputSystem || inputActions == null)
+            {
+                return;
+            }
+
+            InputActionMap map = inputActions.FindActionMap(actionMapName);
+            if (map == null)
+            {
+                Debug.LogWarning($"GridMovementController: ActionMap '{actionMapName}' no encontrado.");
+                return;
+            }
+
+            moveAction = map.FindAction(moveActionName);
+            if (moveAction == null)
+            {
+                Debug.LogWarning($"GridMovementController: Action '{moveActionName}' no encontrada en '{actionMapName}'.");
+            }
+            else
+            {
+                moveAction.started += OnMoveInputChanged;
+                moveAction.performed += OnMoveInputChanged;
+                moveAction.canceled += OnMoveInputChanged;
+            }
+
+            crabWalkAction = map.FindAction(crabWalkActionName);
+        }
+
+        private void OnMoveInputChanged(InputAction.CallbackContext ctx)
+        {
+            cachedMoveInput = ctx.ReadValue<Vector2>();
+        }
+#endif
 
         private void Start()
         {
-            // Inicializar posición en la cuadrícula
-            currentGridPosition = SnapToGrid(transform.position);
-            targetPosition = currentGridPosition;
-            targetRotation = transform.rotation;
+            SnapToCurrentCell();
 
             if (cameraShake == null)
             {
@@ -114,28 +140,35 @@ namespace GridMovement
 
         private void Update()
         {
-            // Leer input continuo
-            if (moveAction != null && moveAction.enabled)
+            if (gridManager != null)
             {
-                currentInput = moveAction.ReadValue<Vector2>();
-                isCrabWalking = crabWalkAction != null && crabWalkAction.ReadValue<float>() > 0.5f;
+                Vector2Int moveDelta = ReadMoveInput();
 
-                // Procesar movimiento si hay input y ha pasado el delay
-                if (currentInput.magnitude > 0.1f && Time.time >= lastActionTime + actionDelay)
+                if (moveDelta != Vector2Int.zero)
                 {
-                    if (!isMoving && !isRotating)
+                    heldInput = moveDelta;
+                    if (!hasHeldInput)
                     {
-                        ProcessMovement(currentInput);
-                        lastActionTime = Time.time;
+                        hasHeldInput = true;
+                        nextActionTime = Time.time;
                     }
+                }
+                else
+                {
+                    hasHeldInput = false;
+                    heldInput = Vector2Int.zero;
+                }
+
+                if (hasHeldInput && !isMoving && !isRotating && Time.time >= nextActionTime)
+                {
+                    ProcessMove(heldInput);
+                    nextActionTime = Time.time + actionDelay;
                 }
             }
 
-            // Interpolación suave del movimiento
             if (isMoving)
             {
                 transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * moveSpeed);
-
                 if (Vector3.Distance(transform.position, targetPosition) < 0.01f)
                 {
                     transform.position = targetPosition;
@@ -143,11 +176,9 @@ namespace GridMovement
                 }
             }
 
-            // Interpolación suave de la rotación
             if (isRotating)
             {
                 transform.rotation = Quaternion.Lerp(transform.rotation, targetRotation, Time.deltaTime * rotationSpeed);
-
                 if (Quaternion.Angle(transform.rotation, targetRotation) < 0.1f)
                 {
                     transform.rotation = targetRotation;
@@ -156,142 +187,181 @@ namespace GridMovement
             }
         }
 
-        private void ProcessMovement(Vector2 input)
+        public void SetGridManager(GridManager manager)
         {
-            // Normalizar input para diagonales
-            if (input.magnitude > 1f)
+            gridManager = manager;
+        }
+
+        public void SnapToCurrentCell()
+        {
+            if (gridManager == null)
             {
-                input.Normalize();
+                return;
             }
 
-            // Determinar si es movimiento lateral puro (izquierda/derecha sin Y)
-            bool isLateralOnly = Mathf.Abs(input.x) > 0.1f && Mathf.Abs(input.y) < 0.1f;
-
-            // Determinar si es movimiento hacia atrás puro
-            bool isBackward = input.y < -0.1f && Mathf.Abs(input.x) < 0.1f;
-
-            if (isCrabWalking)
+            if (!gridManager.TryGetCellFromWorld(transform.position, out currentGridCell))
             {
-                // Movimiento cangrejo: moverse sin rotar
-                HandleCrabWalkMovement(input);
+                currentGridCell = gridManager.GetClosestCellFromWorld(transform.position);
             }
-            else if (isLateralOnly)
+
+            targetPosition = gridManager.GetWorldFromCell(currentGridCell, transform.position.y);
+            transform.position = targetPosition;
+            targetRotation = transform.rotation;
+        }
+
+        private Vector2Int ReadMoveInput()
+        {
+            float h;
+            float v;
+
+            if (TryReadInputSystem(out Vector2 input))
             {
-                // Rotar izquierda o derecha (45 grados)
-                HandleRotation(input.x > 0 ? 45f : -45f);
-            }
-            else if (isBackward)
-            {
-                // Rotar 180 grados
-                HandleRotation(180f);
+                h = input.x;
+                v = input.y;
             }
             else
             {
-                // Movimiento hacia adelante (con posible rotación previa para diagonales)
-                HandleForwardMovement(input);
+                h = Input.GetAxisRaw("Horizontal");
+                v = Input.GetAxisRaw("Vertical");
+            }
+
+            int x = 0;
+            int y = 0;
+
+            if (h > 0.1f)
+            {
+                x = 1;
+            }
+            else if (h < -0.1f)
+            {
+                x = -1;
+            }
+
+            if (v > 0.1f)
+            {
+                y = 1;
+            }
+            else if (v < -0.1f)
+            {
+                y = -1;
+            }
+
+            return new Vector2Int(x, y);
+        }
+
+        private void ProcessMove(Vector2Int rawInput)
+        {
+            isCrabWalking = IsCrabWalkPressed();
+
+            if (!isCrabWalking && rawInput.y == 0 && rawInput.x != 0)
+            {
+                Rotate(rawInput.x > 0 ? 45f : -45f);
+                return;
+            }
+
+            Vector2Int delta = GetRelativeDelta(rawInput);
+            if (delta != Vector2Int.zero)
+            {
+                TryMove(delta);
             }
         }
 
-        private void HandleCrabWalkMovement(Vector2 input)
+        private Vector2Int GetRelativeDelta(Vector2Int rawInput)
         {
-            // Calcular dirección de movimiento relativa a la vista actual
             Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
-
-            // Proyectar en el plano XZ
-            forward.y = 0;
-            right.y = 0;
-            forward.Normalize();
-            right.Normalize();
-
-            Vector3 moveDirection = (forward * input.y + right * input.x).normalized;
-
-            if (moveDirection.magnitude > 0.1f)
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.0001f)
             {
-                TryMoveToDirection(moveDirection);
+                return Vector2Int.zero;
             }
-        }
 
-        private void HandleForwardMovement(Vector2 input)
-        {
-            // Calcular dirección de movimiento relativa a la rotación actual
-            Vector3 forward = transform.forward;
-            Vector3 right = transform.right;
-
-            // Proyectar en el plano XZ
-            forward.y = 0;
-            right.y = 0;
             forward.Normalize();
-            right.Normalize();
+            Vector3 right = new Vector3(forward.z, 0f, -forward.x);
 
-            // Calcular dirección de movimiento basada en input relativo a la cámara
-            Vector3 moveDirection = (forward * input.y + right * input.x).normalized;
-
-            if (moveDirection.magnitude > 0.1f)
+            Vector3 worldDir;
+            if (isCrabWalking)
             {
-                // Calcular el ángulo objetivo basado en la dirección de movimiento
-                float targetAngle = Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg;
-
-                // Alinear a incrementos de 45 grados
-                targetAngle = Mathf.Round(targetAngle / 45f) * 45f;
-
-                // Obtener la rotación actual en Y
-                float currentYRotation = transform.eulerAngles.y;
-
-                // Calcular la diferencia de ángulo
-                float angleDifference = Mathf.DeltaAngle(currentYRotation, targetAngle);
-
-                // Si la diferencia es significativa, rotar primero
-                if (Mathf.Abs(angleDifference) > 5f)
+                worldDir = (right * rawInput.x) + (forward * rawInput.y);
+            }
+            else
+            {
+                worldDir = forward * rawInput.y;
+                if (rawInput.y != 0)
                 {
-                    targetRotation = Quaternion.Euler(0, targetAngle, 0);
-                    isRotating = true;
-                    return;
+                    worldDir += right * rawInput.x;
                 }
-
-                // Si ya está alineado, moverse en esa dirección
-                TryMoveToDirection(moveDirection);
             }
+
+            if (worldDir.sqrMagnitude < 0.0001f)
+            {
+                return Vector2Int.zero;
+            }
+
+            worldDir.Normalize();
+            return new Vector2Int(Mathf.RoundToInt(worldDir.x), Mathf.RoundToInt(worldDir.z));
         }
 
-        private void HandleRotation(float angle)
+        private void Rotate(float angle)
         {
-            targetRotation = transform.rotation * Quaternion.Euler(0, angle, 0);
+            targetRotation = transform.rotation * Quaternion.Euler(0f, angle, 0f);
             isRotating = true;
         }
 
-        private void TryMoveToDirection(Vector3 direction)
+        private bool IsCrabWalkPressed()
         {
-            // Calcular posición objetivo
-            Vector3 intendedPosition = currentGridPosition + direction * gridSize;
-            Vector3 snappedPosition = SnapToGrid(intendedPosition);
-
-            // Verificar colisión con pared usando raycast
-            Vector3 rayOrigin = currentGridPosition + Vector3.up * 0.5f; // Raycast desde el centro del jugador
-            Vector3 rayDirection = (snappedPosition - currentGridPosition).normalized;
-
-            if (Physics.Raycast(rayOrigin, rayDirection, out RaycastHit hit, raycastDistance, wallLayer))
+#if ENABLE_INPUT_SYSTEM
+            if (useInputSystem && crabWalkAction != null)
             {
-                // Hay una pared, activar shake de cámara
+                return crabWalkAction.ReadValue<float>() > 0.5f;
+            }
+#endif
+            return Input.GetKey(KeyCode.Space);
+        }
+
+        private bool TryReadInputSystem(out Vector2 input)
+        {
+            input = Vector2.zero;
+
+#if ENABLE_INPUT_SYSTEM
+            if (useInputSystem && moveAction != null)
+            {
+                input = cachedMoveInput;
+                return true;
+            }
+#endif
+
+            return false;
+        }
+
+        private void TryMove(Vector2Int delta)
+        {
+            if (gridManager == null)
+            {
+                return;
+            }
+
+            if (!gridManager.CanMove(currentGridCell, delta, out Vector2Int targetCell))
+            {
                 if (cameraShake != null)
                 {
                     cameraShake.Shake(shakeIntensity, shakeDuration);
                 }
-                Debug.Log("Colisión con pared detectada");
                 return;
             }
 
-            // No hay pared, moverse
-            targetPosition = snappedPosition;
-            currentGridPosition = snappedPosition;
+            currentGridCell = targetCell;
+            targetPosition = gridManager.GetWorldFromCell(currentGridCell, transform.position.y);
             isMoving = true;
-        }
 
-        private Vector3 SnapToGrid(Vector3 position)
-        {
-            float x = Mathf.Round(position.x / gridSize) * gridSize;
-            float z = Mathf.Round(position.z / gridSize) * gridSize;
-            return new Vector3(x, position.y, z);
+            if (rotateToMoveDirection)
+            {
+                Vector3 look = new Vector3(delta.x, 0f, delta.y);
+                if (look.sqrMagnitude > 0.001f)
+                {
+                    targetRotation = Quaternion.LookRotation(look, Vector3.up);
+                    isRotating = true;
+                }
+            }
         }
 
         private void OnDrawGizmos()
@@ -300,19 +370,14 @@ namespace GridMovement
 
             // Dibujar cuadrícula actual
             Gizmos.color = Color.green;
-            Gizmos.DrawWireCube(currentGridPosition + Vector3.up * 0.1f, new Vector3(gridSize, 0.2f, gridSize));
+            Gizmos.DrawWireCube(targetPosition + Vector3.up * 0.1f, new Vector3(0.35f, 0.2f, 0.35f));
 
             // Dibujar posición objetivo
             if (isMoving)
             {
                 Gizmos.color = Color.yellow;
-                Gizmos.DrawWireCube(targetPosition + Vector3.up * 0.1f, new Vector3(gridSize, 0.2f, gridSize));
+                Gizmos.DrawWireCube(targetPosition + Vector3.up * 0.1f, new Vector3(0.5f, 0.2f, 0.5f));
             }
-
-            // Dibujar raycast de detección de paredes
-            Gizmos.color = Color.red;
-            Vector3 rayOrigin = currentGridPosition + Vector3.up * 0.5f;
-            Gizmos.DrawRay(rayOrigin, transform.forward * raycastDistance);
         }
     }
 }
