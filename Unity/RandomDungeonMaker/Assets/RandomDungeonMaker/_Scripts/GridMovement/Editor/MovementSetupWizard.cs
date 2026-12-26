@@ -93,6 +93,15 @@ namespace GridMovement.Editor
             so.FindProperty("rebuildOnStart").boolValue = true;
             so.FindProperty("realtimeAutoRebuild").boolValue = true;
             so.FindProperty("showGrid").boolValue = true;
+            int defaultLayer = LayerMask.NameToLayer("Default");
+            if (defaultLayer != -1)
+            {
+                SerializedProperty wallLayerProp = so.FindProperty("wallLayer");
+                if (wallLayerProp != null)
+                {
+                    wallLayerProp.intValue = 1 << defaultLayer;
+                }
+            }
             so.ApplyModifiedProperties();
 
             Selection.activeGameObject = manager;

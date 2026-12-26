@@ -27,6 +27,7 @@ namespace GridMovement
 
         [Header("Wall Detection")]
         [SerializeField] private LayerMask wallLayer;
+        [SerializeField] private string wallTag = "Wall";
         [SerializeField] private float wallCheckHeight = 0.6f;
         [SerializeField] private float wallCheckPadding = 0.05f;
 
@@ -233,8 +234,6 @@ namespace GridMovement
 
         private bool HasWallBetween(Vector2Int fromCell, Vector2Int toCell)
         {
-            int wallMask = wallLayer.value != 0 ? wallLayer.value : LayerMask.GetMask("Wall");
-
             Vector3 from = GetWorldFromCell(fromCell, wallCheckHeight);
             Vector3 to = GetWorldFromCell(toCell, wallCheckHeight);
             Vector3 dir = to - from;
@@ -246,7 +245,48 @@ namespace GridMovement
             }
 
             dir /= distance;
-            return Physics.Raycast(from, dir, distance + wallCheckPadding, wallMask);
+            int allMask = Physics.DefaultRaycastLayers;
+            RaycastHit[] hits = Physics.RaycastAll(from, dir, distance + wallCheckPadding, allMask, QueryTriggerInteraction.Ignore);
+            int configuredWallMask = wallLayer.value;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null)
+                {
+                    continue;
+                }
+
+                bool matchesLayer = configuredWallMask != 0 && ((configuredWallMask & (1 << col.gameObject.layer)) != 0);
+                if (matchesLayer)
+                {
+                    return true;
+                }
+
+                if (MatchesWallTag(col.gameObject))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool MatchesWallTag(GameObject obj)
+        {
+            if (obj == null || string.IsNullOrEmpty(wallTag))
+            {
+                return false;
+            }
+
+            try
+            {
+                return obj.CompareTag(wallTag);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private Transform ResolveDungeonRoot()
