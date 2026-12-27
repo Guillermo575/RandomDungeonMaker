@@ -161,7 +161,14 @@ namespace GridMovement
 
                 if (hasHeldInput && !isMoving && !isRotating && Time.time >= nextActionTime)
                 {
-                    ProcessMove(heldInput);
+                    if (IsCrabWalkPressed())
+                    {
+                        ProcessMoveCrabWalk(heldInput);
+                    }
+                    else
+                    {
+                        ProcessMove(heldInput);
+                    }
                     nextActionTime = Time.time + actionDelay;
                 }
             }
@@ -251,22 +258,29 @@ namespace GridMovement
 
         private void ProcessMove(Vector2Int rawInput)
         {
-            isCrabWalking = IsCrabWalkPressed();
-
-            if (!isCrabWalking && rawInput.y == 0 && rawInput.x != 0)
+            if (rawInput.y == 0 && rawInput.x != 0)
             {
                 Rotate(rawInput.x > 0 ? 45f : -45f);
                 return;
             }
 
-            Vector2Int delta = GetRelativeDelta(rawInput);
+            Vector2Int delta = GetRelativeDelta(rawInput, false);
             if (delta != Vector2Int.zero)
             {
-                TryMove(delta);
+                TryMove(delta, true);
             }
         }
 
-        private Vector2Int GetRelativeDelta(Vector2Int rawInput)
+        private void ProcessMoveCrabWalk(Vector2Int rawInput)
+        {
+            Vector2Int delta = GetRelativeDelta(rawInput, true);
+            if (delta != Vector2Int.zero)
+            {
+                TryMove(delta, false);
+            }
+        }
+
+        private Vector2Int GetRelativeDelta(Vector2Int rawInput, bool crabWalkMode)
         {
             Vector3 forward = transform.forward;
             forward.y = 0f;
@@ -279,7 +293,7 @@ namespace GridMovement
             Vector3 right = new Vector3(forward.z, 0f, -forward.x);
 
             Vector3 worldDir;
-            if (isCrabWalking)
+            if (crabWalkMode)
             {
                 worldDir = (right * rawInput.x) + (forward * rawInput.y);
             }
@@ -333,7 +347,7 @@ namespace GridMovement
             return false;
         }
 
-        private void TryMove(Vector2Int delta)
+        private void TryMove(Vector2Int delta, bool allowRotate)
         {
             if (gridManager == null)
             {
@@ -353,7 +367,7 @@ namespace GridMovement
             targetPosition = gridManager.GetWorldFromCell(currentGridCell, transform.position.y);
             isMoving = true;
 
-            if (rotateToMoveDirection)
+            if (allowRotate && rotateToMoveDirection)
             {
                 Vector3 look = new Vector3(delta.x, 0f, delta.y);
                 if (look.sqrMagnitude > 0.001f)
