@@ -34,8 +34,6 @@ namespace GridMovement
 
         [Header("Camera Shake")]
         [SerializeField] private CameraShake cameraShake;
-        [SerializeField] private float shakeIntensity = 0.1f;
-        [SerializeField] private float shakeDuration = 0.2f;
 
         private Vector3 targetPosition;
         private Quaternion targetRotation;
@@ -358,7 +356,7 @@ namespace GridMovement
             {
                 if (cameraShake != null)
                 {
-                    cameraShake.Shake(shakeIntensity, shakeDuration);
+                    cameraShake.Shake();
                 }
                 return;
             }

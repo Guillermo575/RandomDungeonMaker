@@ -59179,6 +59179,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2aea37f631c60c24eb58437a32b8e9ba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  defaultIntensity: 0.1
+  defaultDuration: 0.2
+  shakeSpeed: 30
+  returnSpeed: 22
+  shakeFrequency: 45
+  hitCooldown: 0.05
+  allowRetriggerWhileShaking: 0
+  affectZAxis: 1
 --- !u!114 &2144278944
 MonoBehaviour:
   m_ObjectHideFlags: 0
