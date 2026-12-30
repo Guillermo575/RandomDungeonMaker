@@ -44,7 +44,6 @@ namespace GridMovement
         private Quaternion targetRotation;
         private bool isMoving = false;
         private bool isRotating = false;
-        private bool isCrabWalking;
         private bool hasHeldInput;
         private Vector2Int heldInput;
 
@@ -261,6 +260,12 @@ namespace GridMovement
 
         private void ProcessMove(Vector2Int rawInput)
         {
+            if (rawInput.y < 0 && rawInput.x == 0)
+            {
+                Rotate(180f);
+                return;
+            }
+
             if (rawInput.y == 0 && rawInput.x != 0)
             {
                 Rotate(rawInput.x > 0 ? 45f : -45f);
