@@ -13,25 +13,25 @@ MonoBehaviour:
   m_Name: DungeonEditorWindowConfig
   m_EditorClassIdentifier: 
   dungeonConfig:
-    RNGSeed: 100
-    RNGSeedInn: 100
-    RNGSeedElement: 100
-    DungeonWidth: 10
-    DungeonHeight: 10
-    TotalBloquesDungeon: 80
-    DungeonRoomsWidthMin: 3
-    DungeonRoomsWidthMax: 5
-    DungeonRoomsHeightMin: 3
-    DungeonRoomsHeightMax: 5
-    DungeonPathLongMin: 1
+    RNGSeed: 755609701
+    RNGSeedInn: 604859985
+    RNGSeedElement: 874483559
+    DungeonWidth: 20
+    DungeonHeight: 20
+    TotalBloquesDungeon: 150
+    DungeonRoomsWidthMin: 2
+    DungeonRoomsWidthMax: 4
+    DungeonRoomsHeightMin: 2
+    DungeonRoomsHeightMax: 4
+    DungeonPathLongMin: 2
     DungeonPathLongMax: 3
     DungeonPathSizeMin: 1
     DungeonPathSizeMax: 1
     FillDungeonRoomGap: 0
-    DungeonRoomsSizeAmbivalence: 0
+    DungeonRoomsSizeAmbivalence: 1
     DungeonMode: 0
-    LabyrinthInn: 1
-    LabyrinthPathInn: 0
+    LabyrinthInn: 0
+    LabyrinthPathInn: 1
     StartPointX: 0
     StartPointY: 0
     OpenWorld: 0
