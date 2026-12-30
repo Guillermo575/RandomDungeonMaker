@@ -10,6 +10,11 @@ namespace GridMovement
     /// </summary>
     public class GridMovementController : MonoBehaviour
     {
+        [Header("Movement")]
+        [SerializeField] private bool allowCardinalMovement = true;
+        [SerializeField] private bool allowDiagonalMovement = true;
+        [SerializeField] private bool allowDiagonalThroughBlockedSides = true;
+
         [Header("Grid Settings")]
         [SerializeField] private float moveSpeed = 5f;
         [SerializeField] private float rotationSpeed = 10f;
@@ -54,7 +59,7 @@ namespace GridMovement
         {
             if (gridManager == null)
             {
-                gridManager = FindObjectOfType<GridManager>();
+                gridManager = Object.FindFirstObjectByType<GridManager>();
             }
 
             if (gridManager == null)
@@ -352,7 +357,20 @@ namespace GridMovement
                 return;
             }
 
-            if (!gridManager.CanMove(currentGridCell, delta, out Vector2Int targetCell))
+            bool isDiagonal = Mathf.Abs(delta.x) == 1 && Mathf.Abs(delta.y) == 1;
+            bool isCardinal = (Mathf.Abs(delta.x) == 1 && delta.y == 0) || (Mathf.Abs(delta.y) == 1 && delta.x == 0);
+
+            if (isDiagonal && !allowDiagonalMovement)
+            {
+                return;
+            }
+
+            if (isCardinal && !allowCardinalMovement)
+            {
+                return;
+            }
+
+            if (!gridManager.CanMove(currentGridCell, delta, out Vector2Int targetCell, allowDiagonalThroughBlockedSides))
             {
                 if (cameraShake != null)
                 {

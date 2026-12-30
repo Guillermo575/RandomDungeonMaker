@@ -182,7 +182,7 @@ namespace GridMovement
             return new Vector3(origin.x + (gridPosition.x * gridSize), y, origin.z + (gridPosition.y * gridSize));
         }
 
-        public bool CanMove(Vector2Int fromCell, Vector2Int delta, out Vector2Int toCell)
+        public bool CanMove(Vector2Int fromCell, Vector2Int delta, out Vector2Int toCell, bool allowDiagonalThroughBlockedSides = false)
         {
             toCell = fromCell + delta;
 
@@ -196,19 +196,31 @@ namespace GridMovement
                 return false;
             }
 
-            if (Mathf.Abs(delta.x) == 1 && Mathf.Abs(delta.y) == 1)
+            bool isDiagonal = Mathf.Abs(delta.x) == 1 && Mathf.Abs(delta.y) == 1;
+
+            if (isDiagonal)
             {
                 Vector2Int stepX = new Vector2Int(fromCell.x + delta.x, fromCell.y);
                 Vector2Int stepY = new Vector2Int(fromCell.x, fromCell.y + delta.y);
 
-                if (!IsCellWalkable(stepX) || !IsCellWalkable(stepY))
-                {
-                    return false;
-                }
+                bool canUseXPath = IsCellWalkable(stepX) && !HasWallBetween(fromCell, stepX) && !HasWallBetween(stepX, toCell);
+                bool canUseYPath = IsCellWalkable(stepY) && !HasWallBetween(fromCell, stepY) && !HasWallBetween(stepY, toCell);
 
-                if (HasWallBetween(fromCell, stepX) || HasWallBetween(fromCell, stepY) || HasWallBetween(stepX, toCell) || HasWallBetween(stepY, toCell))
+                if (!allowDiagonalThroughBlockedSides)
                 {
-                    return false;
+                    if (!canUseXPath || !canUseYPath)
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    if (!canUseXPath && !canUseYPath)
+                    {
+                        return false;
+                    }
+
+                    return true;
                 }
             }
 
